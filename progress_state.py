@@ -7,7 +7,7 @@ import json
 import os
 from datetime import datetime
 
-from logger.log_utils import log
+from logger import log
 
 PROGRESS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "progress.json")
 

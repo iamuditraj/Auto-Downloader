@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 import nodriver as uc
 from nodriver.cdp import network
 
-from logger.log_utils import log
+from logger import log
 
 
 # ---------------------------------------------------------------------------
@@ -47,7 +47,7 @@ async def _get_browser():
     return _browser
 
 
-async def _shutdown_browser():
+def shutdown_browser():
     """Shut down the shared browser instance (and any lingering tab)."""
     global _browser, _last_tab
     _last_tab = None
@@ -77,47 +77,34 @@ def _is_connection_dead(error: Exception) -> bool:
 
 async def _restart_browser():
     """Kill the stale browser and launch a fresh one."""
-    global _browser, _last_tab
     log("  [BROWSER] Connection lost — restarting Chrome...")
-    _last_tab = None
-    if _browser is not None:
-        try:
-            _browser.stop()
-        except Exception:
-            pass
-        _browser = None
+    shutdown_browser()
     # Small delay to let Chrome fully exit before relaunching
     await asyncio.sleep(2)
     return await _get_browser()
 
 
-async def extract_download_urls(links: list[str]) -> list[dict]:
+async def extract_download_url(link: str) -> dict:
     """
-    Launch a real Chrome browser via nodriver, visit each fuckingfast link,
-    and extract the real download URL by simulating the click flow.
+    Launch a real Chrome browser via nodriver (or reuse existing), visit a
+    fuckingfast link, and extract the real download URL.
 
-    Returns a list of dicts:
-        [{ "original": <url>, "download_url": <url or None>, "status": "ok" | "failed" }]
+    Returns:
+        dict: { "original": <url>, "download_url": <url or None>, "status": "ok" | "failed" }
     """
-    results = []
     browser = await _get_browser()
-
-    for link in links:
-        try:
-            result = await _extract_from_tab(browser, link)
-            results.append(result)
-        except Exception as e:
-            # If the browser connection died, restart and let main.py retry
-            if _is_connection_dead(e):
-                browser = await _restart_browser()
-            log(f"  [EXTRACT ERROR] {e}")
-            results.append({
-                "original": link,
-                "download_url": None,
-                "status": "failed",
-            })
-
-    return results
+    try:
+        return await _extract_from_tab(browser, link)
+    except Exception as e:
+        # If the browser connection died, restart so the next retry starts fresh
+        if _is_connection_dead(e):
+            await _restart_browser()
+        log(f"  [EXTRACT ERROR] {e}")
+        return {
+            "original": link,
+            "download_url": None,
+            "status": "failed",
+        }
 
 
 async def _extract_from_tab(browser, link: str) -> dict:
@@ -157,6 +144,8 @@ async def _extract_from_tab(browser, link: str) -> dict:
 
     if tab is None:
         tab = await browser.get(link)
+
+    handle_response = None
 
     try:
         # Wait for Cloudflare challenge to resolve.
@@ -256,6 +245,15 @@ async def _extract_from_tab(browser, link: str) -> dict:
         }
 
     finally:
+        if handle_response is not None:
+            try:
+                tab.remove_handler(network.ResponseReceived, handle_response)
+            except Exception:
+                pass
+            try:
+                await tab.send(network.disable())
+            except Exception:
+                pass
         # Navigate away to free page resources, but keep the tab alive so
         # Chrome doesn't exit (closing the last tab kills the process).
         # CF clearance cookies persist at the browser level.
@@ -276,19 +274,3 @@ def _extract_file_id(url: str) -> str | None:
     if path:
         return path.split("/")[0]
     return None
-
-
-async def extract_single_url(link: str) -> dict:
-    """
-    Extract the download token for a SINGLE link.
-    Reuses extract_download_urls() with a single-element list.
-
-    Returns:
-        dict: { "original": url, "download_url": url|None, "status": "ok"|"failed" }
-    """
-    results = await extract_download_urls([link])
-    return results[0] if results else {
-        "original": link,
-        "download_url": None,
-        "status": "failed",
-    }
