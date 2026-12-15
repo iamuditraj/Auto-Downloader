@@ -16,7 +16,7 @@ import asyncio
 from urllib.parse import urlparse
 
 import nodriver as uc
-from nodriver.cdp import network
+from nodriver.cdp import browser as cdp_browser, network
 
 from logger import log
 
@@ -44,6 +44,12 @@ async def _get_browser():
                 "--window-size=1,1",
             ],
         )
+        try:
+            # Deny browser downloads so HX-Redirect doesn't also save via Chrome
+            await _browser.send(cdp_browser.set_download_behavior(behavior="deny"))
+        except Exception:
+            shutdown_browser()
+            raise
     return _browser
 
 
