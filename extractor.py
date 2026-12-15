@@ -26,6 +26,18 @@ from logger import log
 # ---------------------------------------------------------------------------
 _browser = None
 _last_tab = None   # tracks current tab so it can be cleaned up on errors
+_extract_lock = None
+_extract_lock_loop = None
+
+
+def _get_extract_lock() -> asyncio.Lock:
+    """Return an asyncio.Lock bound to the active running event loop."""
+    global _extract_lock, _extract_lock_loop
+    loop = asyncio.get_running_loop()
+    if _extract_lock is None or _extract_lock_loop is not loop:
+        _extract_lock = asyncio.Lock()
+        _extract_lock_loop = loop
+    return _extract_lock
 
 
 async def _get_browser():
@@ -98,19 +110,20 @@ async def extract_download_url(link: str) -> dict:
     Returns:
         dict: { "original": <url>, "download_url": <url or None>, "status": "ok" | "failed" }
     """
-    browser = await _get_browser()
-    try:
-        return await _extract_from_tab(browser, link)
-    except Exception as e:
-        # If the browser connection died, restart so the next retry starts fresh
-        if _is_connection_dead(e):
-            await _restart_browser()
-        log(f"  [EXTRACT ERROR] {e}")
-        return {
-            "original": link,
-            "download_url": None,
-            "status": "failed",
-        }
+    async with _get_extract_lock():
+        browser = await _get_browser()
+        try:
+            return await _extract_from_tab(browser, link)
+        except Exception as e:
+            # If the browser connection died, restart so the next retry starts fresh
+            if _is_connection_dead(e):
+                await _restart_browser()
+            log(f"  [EXTRACT ERROR] {e}")
+            return {
+                "original": link,
+                "download_url": None,
+                "status": "failed",
+            }
 
 
 async def _extract_from_tab(browser, link: str) -> dict:
