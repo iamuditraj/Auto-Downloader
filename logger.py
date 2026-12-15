@@ -7,6 +7,13 @@ from datetime import datetime
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
 _logger = logging.getLogger("autodownloader")
 _logger.propagate = False
+_log_callback = None
+
+
+def set_log_callback(cb) -> None:
+    """Register or clear a line callback for GUI log output."""
+    global _log_callback
+    _log_callback = cb
 
 
 def setup_logger() -> str:
@@ -24,9 +31,15 @@ def setup_logger() -> str:
 
 
 def log(msg: str) -> None:
-    """Print to console and write non-empty lines to the session log file."""
-    print(msg)
+    """Print to console (or forward lines to callback) and write to the session log file."""
+    cb = _log_callback
+    if cb is None:
+        print(msg)
     clean_msg = msg.strip("\n")
     if clean_msg:
         for line in clean_msg.split("\n"):
+            if not line:
+                continue
             _logger.info(line)
+            if cb is not None:
+                cb(line)

@@ -7,3 +7,4 @@ logs/
 links/links.txt
 progress.json
 *.tmp
+repomix-output.xml
