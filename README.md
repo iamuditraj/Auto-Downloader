@@ -20,6 +20,7 @@ Automated tool to extract direct download URLs with **nodriver** and download fi
 ```text
 Auto Downloader/
 ├── main.py                 # Entry point, CLI flags, worker pool, retry loop, pause listener
+├── gui.py                  # Stdlib Tkinter desktop GUI
 ├── extractor.py            # Serialized nodriver browser lifecycle & URL extraction
 ├── downloader.py           # Direct aria2c subprocess runner & interface checks
 ├── progress_state.py       # progress.json persistence
@@ -55,10 +56,12 @@ pip install -r requirements.txt
 ### 3. Usage
 
 1. Copy `links/links.txt.example` to `links/links.txt` and paste your target URLs, one per line.
-2. Run the downloader:
+2. Run the downloader (CLI or desktop GUI):
 
 ```bash
 python main.py
+# Or launch the Tkinter desktop GUI:
+python gui.py
 ```
 
 * While running, type `p` (or `pause`) and press **Enter** to pause cleanly after active downloads finish, or press **Ctrl+C** to stop immediately (Chrome and all active `aria2c` processes are terminated cleanly, and partial `.aria2` files are kept for resume).
